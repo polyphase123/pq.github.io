@@ -65,11 +65,25 @@
                             <label for="poiVoltage" class="font-semibold">PoI Voltage (V)</label>
                             <div class="flex items-center gap-4"><input type="range" id="poiVoltage" min="0" max="1.2" step="0.005" value="1.0" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"><span id="poiVoltageValue" class="font-mono text-blue-600 w-24 text-center bg-blue-50 p-2 rounded-md">1.00 p.u.</span></div>
                         </div>
-                        <button id="simulateFaultBtn" class="w-full bg-red-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-red-600 transition-colors">Simulate 250ms Fault (V = 0.15 p.u.)</button>
+                        
+                        <!-- Fault Simulation Controls -->
+                        <div class="border-t pt-4 space-y-3">
+                             <label for="faultDepth" class="font-semibold">Fault Simulation (250ms)</label>
+                             <div class="flex items-center gap-2">
+                                <span class="text-sm font-semibold">V =</span>
+                                <input type="number" id="faultDepth" value="0.15" step="0.05" class="form-input w-full text-center">
+                                <span class="text-sm font-semibold">p.u.</span>
+                             </div>
+                             <div class="grid grid-cols-2 gap-2">
+                                <button id="simulateFaultBtn" class="w-full bg-red-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-red-600 transition-colors">Run Fault</button>
+                                <button id="resetBtn" class="w-full bg-gray-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-gray-600 transition-colors">Reset</button>
+                             </div>
+                        </div>
+
                     </div>
                 </div>
                 
-                <!-- NEW: Compliance & Stability Card -->
+                <!-- Compliance & Stability Card -->
                 <div class="bg-white p-6 rounded-2xl shadow-lg">
                     <h2 class="text-xl font-bold mb-4 border-b pb-2">Compliance & Stability</h2>
                     <div class="space-y-4">
@@ -103,8 +117,22 @@
         <!-- Advanced Controls Section -->
         <div class="mt-8 bg-white p-6 rounded-2xl shadow-lg">
             <h2 class="text-xl font-bold mb-4 border-b pb-2">Advanced Plant Controls</h2>
-            <!-- FIX: Changed grid to 4 columns and added back Financial Model -->
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                <!-- Compensating Device Selector -->
+                <div>
+                    <h3 class="font-semibold mb-2">Compensating Device</h3>
+                    <select id="compensatingDevice" class="form-input">
+                        <option value="none" selected>None (Inverter Only)</option>
+                        <option value="statcom">STATCOM</option>
+                        <option value="svc">SVC</option>
+                        <option value="cap_bank">Capacitor Bank</option>
+                        <option value="reactor">Reactor</option>
+                    </select>
+                    <div id="compDeviceMVARdiv" class="mt-2 hidden">
+                        <label for="compDeviceMVAR" class="text-sm">Rating (MVAr):</label>
+                        <input type="number" id="compDeviceMVAR" value="300" step="10" class="form-input text-sm">
+                    </div>
+                </div>
                 <div>
                     <label for="controlMode" class="font-semibold block mb-2">Control Mode</label>
                     <select id="controlMode" class="form-input"><option value="voltage" selected>Voltage Control</option><option value="pf">Power Factor Control</option><option value="q">Fixed Q Control</option></select>
@@ -127,7 +155,6 @@
                         <div><label for="qRateLimit" class="text-sm">Q Ramp Rate (MVAr/s):</label><input type="number" id="qRateLimit" value="500" step="10" class="form-input text-sm"></div>
                     </div>
                 </div>
-                <!-- FIX: Added this missing div back -->
                 <div>
                     <h3 class="font-semibold mb-2">Financial Model</h3>
                     <div class="space-y-2">
@@ -146,14 +173,17 @@
             pgc2023FrtCurve: [ {x:0, y:0.9}, {x:250, y:0.9}, {x:250, y:0.15}, {x:1500, y:0.15}, {x:1500, y:0.9}, {x:3000, y:0.9} ]
         };
 
-        let state = {
+        const initialState = {
             activePowerSetpoint: 900.0, poiVoltage: 1.0, operatingPoint: { p: 900.0, q: 0.0 },
             lastOperatingPoint: { p: 900.0, q: 0.0 }, lastStatus: "Normal", q_target: 0.0, controlMode: 'voltage',
             continuousPF: 0.95, dynamicPF: 0.90, voltageDeadbandUpper: 1.02, voltageDeadbandLower: 0.98,
             voltageSupportGain: 2.0, targetPF: 0.98, targetQ: 100.0, qRateLimit: 500.0, energyPrice: 2846,
             scr: 10.0, faultInProgress: false, faultData: [],
+            compensatingDevice: 'none', compensatingDeviceMVAR: 300,
             startTime: Date.now()
         };
+
+        let state = { ...initialState };
 
         // --- DOM ELEMENT REFERENCES ---
         const dom = {
@@ -167,7 +197,10 @@
             deadbandLowerInput: document.getElementById('deadbandLower'), deadbandUpperInput: document.getElementById('deadbandUpper'),
             continuousPFInput: document.getElementById('continuousPF'), dynamicPFInput: document.getElementById('dynamicPF'),
             qRateLimitInput: document.getElementById('qRateLimit'), energyPriceInput: document.getElementById('energyPrice'),
-            simulateFaultBtn: document.getElementById('simulateFaultBtn'), scrSlider: document.getElementById('scr'), scrValue: document.getElementById('scrValue')
+            simulateFaultBtn: document.getElementById('simulateFaultBtn'), faultDepthInput: document.getElementById('faultDepth'), resetBtn: document.getElementById('resetBtn'),
+            scrSlider: document.getElementById('scr'), scrValue: document.getElementById('scrValue'),
+            compensatingDeviceSelect: document.getElementById('compensatingDevice'),
+            compDeviceMVARdiv: document.getElementById('compDeviceMVARdiv'), compDeviceMVARInput: document.getElementById('compDeviceMVAR')
         };
 
         // --- CHART SETUP ---
@@ -175,8 +208,8 @@
         const pqChart = new Chart(pqCtx, {
             type: 'scatter', data: { datasets: [
                 { label: 'Inverter Limit (Smax)', data: [], borderColor: 'rgba(234, 179, 8, 0.8)', borderWidth: 3, pointRadius: 0, showLine: true, tension: 0.4, order: 6 },
-                { label: 'Continuous Capability', data: [], borderColor: 'rgba(239, 68, 68, 0.7)', backgroundColor: 'rgba(239, 68, 68, 0.1)', borderWidth: 2, borderDash: [5, 5], pointRadius: 0, showLine: true, fill: 'origin', order: 3 },
-                { label: 'Dynamic Capability', data: [], borderColor: 'rgba(59, 130, 246, 0.7)', backgroundColor: 'rgba(59, 130, 246, 0.15)', borderWidth: 2, pointRadius: 0, showLine: true, fill: 'origin', order: 4 },
+                { label: 'Total Capability', data: [], borderColor: 'rgba(239, 68, 68, 0.7)', backgroundColor: 'rgba(239, 68, 68, 0.1)', borderWidth: 2, borderDash: [5, 5], pointRadius: 0, showLine: true, fill: 'origin', order: 3 },
+                { label: 'Inverter Capability', data: [], borderColor: 'rgba(59, 130, 246, 0.7)', backgroundColor: 'rgba(59, 130, 246, 0.15)', borderWidth: 2, pointRadius: 0, showLine: true, fill: 'origin', order: 4 },
                 { label: 'Operating Point', data: [{ x: 0, y: 0 }], backgroundColor: 'rgba(22, 163, 74, 1)', borderColor: 'rgba(255, 255, 255, 1)', borderWidth: 2, pointRadius: 8, pointHoverRadius: 10, order: 7 },
                 { label: 'S Vector', data: [{x: 0, y: 0}, {x: 0, y: 0}], borderColor: 'rgba(107, 114, 128, 0.9)', borderWidth: 3, pointRadius: 0, showLine: true, fill: false, order: 2, borderDash: [3, 3] },
                 { label: 'Power Triangle', data: [], borderColor: 'rgba(156, 163, 175, 0.7)', borderWidth: 1.5, pointRadius: 0, showLine: true, fill: false, order: 1, borderDash: [2, 2] }
@@ -218,12 +251,16 @@
                 const maxPForRequiredQ = q * q > config.plantRatingMVA * config.plantRatingMVA ? 0 : Math.sqrt(config.plantRatingMVA * config.plantRatingMVA - q * q);
                 p = Math.min(p, maxPForRequiredQ);
             }
-            const maxQAtCurrentP = p > (state.dynamicPF * config.plantRatingMW) ? (p / config.plantRatingMW) * Math.tan(Math.acos(state.dynamicPF)) * config.plantRatingMVA : Infinity;
-            if (Math.abs(q) > maxQAtCurrentP) {
-                 statusText = "Dynamic Limit Reached"; statusColor = "bg-red-100 text-red-800";
-                 q = q > 0 ? maxQAtCurrentP : -maxQAtCurrentP; s = Math.sqrt(p * p + q * q);
-                 if (s > config.plantRatingMVA) { p = Math.sqrt(config.plantRatingMVA * config.plantRatingMVA - q * q); }
+            
+            const {q_max, q_min} = getReactiveCapability(p);
+            if (q > q_max) {
+                 statusText = "Capability Limit (Producing)"; statusColor = "bg-red-100 text-red-800";
+                 q = q_max;
+            } else if (q < q_min) {
+                statusText = "Capability Limit (Absorbing)"; statusColor = "bg-red-100 text-red-800";
+                q = q_min;
             }
+
             state.operatingPoint = { p, q };
             updateUI(statusText, statusColor);
         }
@@ -247,38 +284,67 @@
         }
         
         function calculateTargetQ() {
-            const p_pu = state.activePowerSetpoint / config.plantRatingMW;
             switch (state.controlMode) {
                 case 'voltage':
                     if (state.poiVoltage < state.voltageDeadbandLower) {
-                        const v_dev = state.voltageDeadbandLower - state.poiVoltage;
-                        return v_dev * state.voltageSupportGain * config.plantRatingMVA;
+                        return (state.voltageDeadbandLower - state.poiVoltage) * state.voltageSupportGain * config.plantRatingMVA;
                     } else if (state.poiVoltage > state.voltageDeadbandUpper) {
-                        const v_dev = state.poiVoltage - state.voltageDeadbandUpper;
-                        return -v_dev * state.voltageSupportGain * config.plantRatingMVA;
+                        return -(state.poiVoltage - state.voltageDeadbandUpper) * state.voltageSupportGain * config.plantRatingMVA;
                     }
                     return 0;
-                case 'pf':
-                    const angle = Math.acos(state.targetPF);
-                    return state.activePowerSetpoint * Math.tan(angle);
-                case 'q':
-                    return state.targetQ;
+                case 'pf': return state.activePowerSetpoint * Math.tan(Math.acos(state.targetPF));
+                case 'q': return state.targetQ;
                 default: return 0;
             }
         }
 
+        function getReactiveCapability(activePower) {
+            const p = activePower;
+            const s_max = config.plantRatingMVA;
+            const q_inverter_max = p > s_max ? 0 : Math.sqrt(s_max * s_max - p * p);
+            
+            let q_comp_max = 0;
+            let q_comp_min = 0;
+
+            switch(state.compensatingDevice) {
+                case 'statcom': q_comp_max = state.compensatingDeviceMVAR; q_comp_min = -state.compensatingDeviceMVAR; break;
+                case 'svc': q_comp_max = state.compensatingDeviceMVAR; q_comp_min = -state.compensatingDeviceMVAR; break;
+                case 'cap_bank': q_comp_max = state.compensatingDeviceMVAR; break;
+                case 'reactor': q_comp_min = -state.compensatingDeviceMVAR; break;
+            }
+            return { q_max: q_inverter_max + q_comp_max, q_min: -q_inverter_max + q_comp_min };
+        }
+
         function updateExplainer(statusText) {
             const { p, q } = state.operatingPoint; const lastP = state.lastOperatingPoint.p;
-            if (statusText === "Active Power Curtailed") { dom.simulationExplainer.innerHTML = `<strong>Action: Active Power Curtailed.</strong> To prioritize grid stability, power was reduced from <strong>${lastP.toFixed(0)} MW</strong> to <strong>${p.toFixed(0)} MW</strong> to inject <strong>${q.toFixed(0)} MVAr</strong>. A low SCR of <strong>${state.scr.toFixed(1)}</strong> would make this support even more critical.`;
-            } else if (statusText === "Normal" && q > 1) { dom.simulationExplainer.innerHTML = `<strong>Action: Voltage Support.</strong> A minor voltage deviation was detected. The plant is injecting <strong>${q.toFixed(0)} MVAr</strong> to stabilize the grid, without curtailing active power.`;
-            } else if (state.lastStatus !== "Normal" && statusText === "Normal") { dom.simulationExplainer.innerHTML = `<strong>Action: System Stabilized.</strong> The grid voltage has recovered. The plant has ramped down reactive support and resumed normal operation.`; }
+            const deviceName = dom.compensatingDeviceSelect.options[dom.compensatingDeviceSelect.selectedIndex].text;
+
+            if (statusText.includes("Limit")) {
+                dom.simulationExplainer.innerHTML = `<strong>Action: Capability Limit Reached.</strong> The plant, with its <strong>${deviceName}</strong>, is providing its maximum possible reactive power of <strong>${q.toFixed(0)} MVAr</strong> for the current active power output.`;
+            } else if (statusText === "Active Power Curtailed") { 
+                dom.simulationExplainer.innerHTML = `<strong>Action: Active Power Curtailed.</strong> To prioritize grid stability, power was reduced from <strong>${lastP.toFixed(0)} MW</strong> to <strong>${p.toFixed(0)} MW</strong> to inject <strong>${q.toFixed(0)} MVAr</strong>.`;
+            } else if (statusText === "Normal" && Math.abs(q) > 1) { 
+                dom.simulationExplainer.innerHTML = `<strong>Action: Voltage Support.</strong> A voltage deviation was detected. The plant is using its inverter and <strong>${deviceName}</strong> to inject/absorb <strong>${q.toFixed(0)} MVAr</strong> and stabilize the grid.`;
+            } else if (state.lastStatus !== "Normal" && statusText === "Normal") { 
+                dom.simulationExplainer.innerHTML = `<strong>Action: System Stabilized.</strong> The grid voltage has recovered. The plant has ramped down reactive support and resumed normal operation.`;
+            }
         }
 
         function updateCapabilityCurves() {
-            const generateCurve = (pf, maxP) => { if (pf >= 1) return [{x:0, y:maxP}, {x:0, y:0}]; const maxQ = maxP * Math.tan(Math.acos(pf)); return [{ x: -maxQ, y: maxP }, { x: 0, y: 0 }, { x: maxQ, y: maxP }]; };
+            const inverterCurve = [];
+            const totalCurve = [];
+            for(let p = 0; p <= config.plantRatingMW; p += 20) {
+                const { q_max, q_min } = getReactiveCapability(p);
+                const q_inverter_max = p > config.plantRatingMVA ? 0 : Math.sqrt(config.plantRatingMVA**2 - p**2);
+                inverterCurve.unshift({x: -q_inverter_max, y: p});
+                inverterCurve.push({x: q_inverter_max, y: p});
+                totalCurve.unshift({x: q_min, y: p});
+                totalCurve.push({x: q_max, y: p});
+            }
+            
             pqChart.data.datasets[0].data = ((rating, points = 100) => { const c = []; for (let i = 0; i <= points; i++) { const a = (i / points) * Math.PI; c.push({ x: rating * Math.cos(a - Math.PI / 2), y: rating * Math.sin(a) }); } return c; })(config.plantRatingMVA);
-            pqChart.data.datasets[1].data = generateCurve(state.continuousPF, config.plantRatingMW);
-            pqChart.data.datasets[2].data = generateCurve(state.dynamicPF, config.plantRatingMW);
+            pqChart.data.datasets[1].data = totalCurve;
+            pqChart.data.datasets[2].data = inverterCurve;
             pqChart.update();
         }
 
@@ -301,8 +367,7 @@
             const responseTimePoint = state.faultData.find(d => d.q >= ninetyPercentTargetQ);
             const responseTime = responseTimePoint ? responseTimePoint.time - faultStartTime : -1;
             dom.responseTime.textContent = responseTime > 0 ? `${responseTime.toFixed(0)} ms` : "> 1s";
-
-            dom.settlingTime.textContent = "N/A"; // Placeholder
+            dom.settlingTime.textContent = "N/A";
         }
 
         // --- EVENT LISTENERS ---
@@ -311,28 +376,35 @@
             dom.poiVoltageSlider.addEventListener('input', e => state.poiVoltage = parseFloat(e.target.value));
             dom.scrSlider.addEventListener('input', e => state.scr = parseFloat(e.target.value));
             
+            dom.compensatingDeviceSelect.addEventListener('change', e => {
+                state.compensatingDevice = e.target.value;
+                const showMvarInput = state.compensatingDevice !== 'none';
+                dom.compDeviceMVARdiv.classList.toggle('hidden', !showMvarInput);
+                updateCapabilityCurves();
+            });
+            dom.compDeviceMVARInput.addEventListener('change', e => {
+                state.compensatingDeviceMVAR = parseFloat(e.target.value);
+                updateCapabilityCurves();
+            });
+            
             dom.simulateFaultBtn.addEventListener('click', () => {
                 const originalVoltage = dom.poiVoltageSlider.value;
+                const faultVoltage = parseFloat(dom.faultDepthInput.value);
                 const faultDuration = 250;
-                state.faultInProgress = true;
-                state.faultData = [];
+                state.faultInProgress = true; state.faultData = [];
                 dom.frtStatus.textContent = "RUNNING";
                 dom.frtStatus.className = "px-3 py-1 text-sm font-medium rounded-full bg-blue-100 text-blue-800";
-                dom.responseTime.textContent = "-- ms";
-                dom.settlingTime.textContent = "-- ms";
-
-                dom.poiVoltageSlider.value = 0.15;
-                state.poiVoltage = 0.15;
-                
+                dom.responseTime.textContent = "-- ms"; dom.settlingTime.textContent = "-- ms";
+                dom.poiVoltageSlider.value = faultVoltage; state.poiVoltage = faultVoltage;
                 setTimeout(() => {
-                    dom.poiVoltageSlider.value = originalVoltage;
-                    state.poiVoltage = parseFloat(originalVoltage);
+                    dom.poiVoltageSlider.value = originalVoltage; state.poiVoltage = parseFloat(originalVoltage);
                     state.faultInProgress = false;
                     analyzeFaultData();
                 }, faultDuration);
             });
 
-            // FIX: Added back missing event listeners
+            dom.resetBtn.addEventListener('click', resetSimulation);
+
             dom.controlModeSelect.addEventListener('change', e => { 
                 state.controlMode = e.target.value; 
                 dom.pfControlDiv.classList.toggle('hidden', state.controlMode !== 'pf'); 
@@ -355,19 +427,39 @@
             });
         }
 
+        function resetSimulation() {
+            state = { ...initialState, startTime: Date.now() }; // Keep new start time
+            
+            // Reset all UI elements to initial state
+            Object.keys(dom).forEach(key => {
+                const el = dom[key];
+                if (el.tagName === 'INPUT' || el.tagName === 'SELECT') {
+                    const stateKey = Object.keys(initialState).find(sKey => key.toLowerCase().includes(sKey.toLowerCase()));
+                    if (stateKey && el.id !== 'compDeviceMVAR') {
+                        el.value = initialState[stateKey];
+                    }
+                }
+            });
+            dom.faultDepthInput.value = 0.15;
+            dom.compensatingDeviceSelect.value = 'none';
+            dom.compDeviceMVARInput.value = initialState.compensatingDeviceMVAR;
+            dom.compDeviceMVARdiv.classList.add('hidden');
+
+            // Reset metrics and charts
+            dom.frtStatus.textContent = "Not Run";
+            dom.frtStatus.className = "px-3 py-1 text-sm font-medium rounded-full bg-gray-100 text-gray-800";
+            dom.responseTime.textContent = "-- ms";
+            dom.settlingTime.textContent = "-- ms";
+            dom.simulationExplainer.textContent = "Adjust the controls or simulate a fault to see an analysis here.";
+            
+            frtChart.data.datasets[1].data = [];
+            frtChart.update();
+            updateCapabilityCurves();
+        }
+
         // --- INITIALIZATION ---
         document.addEventListener('DOMContentLoaded', () => {
-            dom.activePowerSlider.value = state.activePowerSetpoint;
-            dom.poiVoltageSlider.value = state.poiVoltage;
-            dom.kFactorInput.value = state.voltageSupportGain;
-            dom.deadbandLowerInput.value = state.voltageDeadbandLower;
-            dom.deadbandUpperInput.value = state.voltageDeadbandUpper;
-            dom.continuousPFInput.value = state.continuousPF;
-            dom.dynamicPFInput.value = state.dynamicPF;
-            dom.qRateLimitInput.value = state.qRateLimit;
-            dom.energyPriceInput.value = state.energyPrice;
-            dom.scrSlider.value = state.scr;
-            
+            resetSimulation(); // Use reset to set initial state
             setupEventListeners();
             updateCapabilityCurves();
             setInterval(simulationLoop, config.simulationInterval);
